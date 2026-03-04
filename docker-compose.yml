@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # 应用服务
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - ZHCARE_DATABASE_HOST=postgres
+      - ZHCARE_DATABASE_USER=zhcare
+      - ZHCARE_DATABASE_PASSWORD=zhcare123
+      - ZHCARE_DATABASE_DBNAME=zhcare_db
+      - ZHCARE_REDIS_HOST=redis
+      - ZHCARE_SERVER_MODE=debug
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./configs:/root/configs
+      - ./logs:/var/log/zhcare
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+
+  # PostgreSQL数据库
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: zhcare_db
+      POSTGRES_USER: zhcare
+      POSTGRES_PASSWORD: zhcare123
+      TZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+
+  # Redis缓存
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # 消息队列 (可选)
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: zhcare
+      RABBITMQ_DEFAULT_PASS: zhcare123
+    ports:
+      - "5672:5672"
+      - "15672:15672"  # 管理界面
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+
+  # 监控 (可选)
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+
+  # 日志收集 (可选)
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - zhcare-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  zhcare-network:
+    driver: bridge
